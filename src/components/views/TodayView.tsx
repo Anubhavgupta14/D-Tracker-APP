@@ -8,10 +8,12 @@ import { addDays, diffDays, fmtLong, fmtShort, fromKey, greeting, toKey, type Da
 import { buzz, burst } from "@/lib/fx";
 import { actions } from "@/lib/store";
 import { C, SHADOW, mix, useTheme } from "@/lib/theme";
+import { hasPortrait, useSurpriseOpened } from "@/lib/surprise";
 import { countdown, upcoming, useHolidays } from "@/lib/upcoming";
 import { CycleRing } from "../CycleRing";
 import { ChevronLeft, ChevronRight, RefreshIcon, SparkleIcon } from "../icons";
 import { Screen } from "../Screen";
+import { SurpriseGift } from "../SurpriseGift";
 import { Btn, Card, Chip, Eyebrow, Float, Press, Reveal, SectionTitle, Slider, T, TOOLS, type ToolId } from "../ui";
 
 const PAIN_FACES = ["😌", "🙂", "🙂", "😐", "😕", "😟", "😣", "😖", "😫", "😭", "🆘"];
@@ -85,6 +87,7 @@ export function TodayView({
   // Off-period the check-in is about her day, so pain doesn't feed the advice.
   const painForRx = onPeriod ? log.pain : undefined;
   const holidays = useHolidays();
+  const surpriseOpened = useSurpriseOpened();
   const events = upcoming(info, holidays, today);
 
   const [dose, setDose] = useState(() =>
@@ -175,6 +178,13 @@ export function TodayView({
           {greeting()}, <T v="display" size={28} color={theme.accent}>{settings.herName}</T>
         </T>
       </Reveal>
+
+      {/* The surprise: a gift that waits here until she opens it once (then it lives in Comfort Corner) */}
+      {hasPortrait && !surpriseOpened && (
+        <Reveal delay={nextDelay()}>
+          <SurpriseGift partnerName={settings.partnerName} />
+        </Reveal>
+      )}
 
       {/* Ring */}
       {info ? (

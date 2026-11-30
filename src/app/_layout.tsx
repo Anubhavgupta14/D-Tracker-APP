@@ -134,6 +134,10 @@ export default function RootLayout() {
                   name="help"
                   options={{ presentation: "fullScreenModal", gestureEnabled: false, animation: "slide_from_bottom" }}
                 />
+                <Stack.Screen
+                  name="surprise"
+                  options={{ presentation: "fullScreenModal", animation: "fade", contentStyle: { backgroundColor: "#050506" } }}
+                />
               </Stack>
               <SyncPill />
             </>
