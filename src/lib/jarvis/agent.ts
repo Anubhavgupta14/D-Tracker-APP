@@ -136,11 +136,27 @@ export async function sendMessage(text: string, context: JarvisContext, fx: Effe
   push({ id: uid(), kind: "user", text: clean });
   set({ busy: true, status: "Thinking…" });
   const toolMsgs = new Map<number, string>();
+  held = [];
   try {
     await stream({ message: clean, context }, fx, toolMsgs);
   } finally {
+    flushHeld();
     set({ busy: false, status: "" });
   }
+}
+
+/**
+ * Cards that should follow Jarvis's words rather than precede them (the songs
+ * card comes after the Gita verse that consoles her). The tool call streams in
+ * before the final text, so they wait here until that text has been shown.
+ */
+let held: Msg[] = [];
+
+function flushHeld() {
+  if (!held.length) return;
+  const cards = held;
+  held = [];
+  set({ msgs: [...get().msgs, ...cards] });
 }
 
 async function stream(req: JarvisRequest, fx: Effects, toolMsgs: Map<number, string>): Promise<void> {
@@ -208,6 +224,7 @@ async function handle(
     case "final":
       if (ev.text) {
         push({ id: uid(), kind: "jarvis", text: ev.text });
+        flushHeld();
         // Don't talk over the siren.
         if (helpState().phase !== "active") fx.onReply(ev.text);
       }
@@ -247,7 +264,7 @@ function runAction(call: ToolCall, fx: Effects) {
       break;
     case "recommend_songs": {
       const songs = Array.isArray(a.songs) ? (a.songs as SongSet["songs"]).filter((s) => s && s.title) : [];
-      if (songs.length) push({ id: uid(), kind: "songs", set: { intro: a.intro as string | undefined, songs } });
+      if (songs.length) held.push({ id: uid(), kind: "songs", set: { intro: a.intro as string | undefined, songs } });
       break;
     }
     case "open_comfort_tool":

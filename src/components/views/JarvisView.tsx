@@ -298,6 +298,11 @@ export function JarvisView({
                 />
               </Reveal>
             ))}
+            {chat.busy && (
+              <Reveal from={12}>
+                <Working status={chat.status} />
+              </Reveal>
+            )}
           </View>
         </ScrollView>
 
@@ -390,6 +395,64 @@ function Ping() {
           },
         ]}
       />
+    </View>
+  );
+}
+
+/** Words cycled while Jarvis has nothing more specific to say about what he's doing. */
+const IDLE_WORDS = ["Thinking", "Working", "Searching", "Cooking"];
+
+/** Inline "Jarvis is working" bubble shown under the latest message while a reply is pending. */
+function Working({ status }: { status: string }) {
+  const generic = !status || status === "Thinking…";
+  const [word, setWord] = useState(0);
+  useEffect(() => {
+    if (!generic) return;
+    const t = setInterval(() => setWord((w) => (w + 1) % IDLE_WORDS.length), 1800);
+    return () => clearInterval(t);
+  }, [generic]);
+
+  const label = generic ? `${IDLE_WORDS[word]}…` : status;
+  return (
+    <View style={{ flexDirection: "row" }} accessibilityLiveRegion="polite" accessibilityLabel={`Jarvis: ${label}`}>
+      <View style={[styles.jarvisBubble, styles.workingBubble]}>
+        <Dots />
+        <T size={14} color="rgba(255,255,255,0.75)" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {label}
+        </T>
+      </View>
+    </View>
+  );
+}
+
+/** Three staggered bouncing dots (a typing indicator). */
+function Dots() {
+  const [v] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reducedMotion()) return;
+    const loop = Animated.loop(Animated.timing(v, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [v]);
+  return (
+    <View style={{ flexDirection: "row", gap: 4, alignItems: "center", height: 14 }}>
+      {[0, 1, 2].map((i) => {
+        const s = i * 0.15;
+        return (
+          <Animated.View
+            key={i}
+            style={[
+              styles.dot,
+              {
+                opacity: v.interpolate({ inputRange: [0, s, s + 0.2, s + 0.4, 1], outputRange: [0.35, 0.35, 1, 0.35, 0.35] }),
+                transform: [
+                  { translateY: v.interpolate({ inputRange: [0, s, s + 0.2, s + 0.4, 1], outputRange: [0, 0, -4, 0, 0] }) },
+                ],
+              },
+            ]}
+          />
+        );
+      })}
     </View>
   );
 }
@@ -536,6 +599,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
+  workingBubble: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#8fe9ff" },
   mono: { fontFamily: "monospace" },
   pingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#ffd27a" },
   callCard: {
