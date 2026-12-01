@@ -28,7 +28,16 @@ const BG_RAMP = " .,:;~-";
  * back, then breathes, blinks, sways its hair, and looks at her finger. Plain text
  * layers (no canvas or WebView), so it ships over the air.
  */
-export function AsciiPortrait({ photo }: { photo: PhotoGrid }) {
+export function AsciiPortrait({
+  photo,
+  insetTop = 0,
+  insetBottom = 0,
+}: {
+  photo: PhotoGrid;
+  /** Space to keep clear above / below the portrait (e.g. for a note), in points. */
+  insetTop?: number;
+  insetBottom?: number;
+}) {
   const { width: W, height: H } = useWindowDimensions();
   const [fontLoaded, fontError] = useFonts({ JetBrainsMono_700Bold });
   const fontReady = fontLoaded || !!fontError;
@@ -37,17 +46,18 @@ export function AsciiPortrait({ photo }: { photo: PhotoGrid }) {
   const anim = useMemo(() => createAnimator(portrait), [portrait]);
   const { cols, rows } = portrait;
 
-  // Fit the width (or 90% of the height), characters 0.6 as wide as they are tall.
+  // Fit the width (or 96% of the free height), characters 0.6 as wide as they are tall.
   // The font size is snapped to whole device pixels: Android rounds it up otherwise, which
   // would make the text a little wider than the grid we lay out and touch against.
-  const fit = Math.min((W * 0.96) / cols, ((H * 0.9) / rows) * CHAR_ASPECT) / CHAR_ASPECT;
+  const freeH = Math.max(rows, H - insetTop - insetBottom);
+  const fit = Math.min((W * 0.96) / cols, ((freeH * 0.96) / rows) * CHAR_ASPECT) / CHAR_ASPECT;
   const ratio = PixelRatio.get();
   const cellH = Math.max(1, Math.floor(fit * ratio)) / ratio;
   const cellW = cellH * CHAR_ASPECT;
   const pw = cols * cellW;
   const ph = rows * cellH;
   const left = (W - pw) / 2;
-  const top = (H - ph) / 2;
+  const top = insetTop + (freeH - ph) / 2;
 
   const pointer = useRef<Pointer>({ c: 0, r: 0, down: false });
   const start = useRef(0);
