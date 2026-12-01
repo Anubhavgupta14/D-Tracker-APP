@@ -55,6 +55,21 @@ jobs:
 
       - run: npm ci
 
+      # Her photo for the surprise portrait is gitignored, so it comes from a secret:
+      #   gh secret set PORTRAIT_PHOTO < src/lib/surprise/photo.local.ts
+      # Without it the update still works, but the gift and portrait stay hidden.
+      - name: Add the surprise portrait photo
+        env:
+          PORTRAIT_PHOTO: ${{ secrets.PORTRAIT_PHOTO }}
+        run: |
+          if [ -n "$PORTRAIT_PHOTO" ]; then
+            printf '%s\n' "$PORTRAIT_PHOTO" > src/lib/surprise/photo.local.ts
+            grep -q "export const PHOTO = { cols:" src/lib/surprise/photo.local.ts || { echo "PORTRAIT_PHOTO secret doesn't look like photo.local.ts"; exit 1; }
+            echo "Surprise photo added."
+          else
+            echo "::warning::No PORTRAIT_PHOTO secret, so this update has no surprise portrait."
+          fi
+
       - name: Publish update
         # Android only: without --platform it also exports web, which needs react-native-web.
         run: eas update --channel preview --environment preview --platform android --message "${{ github.event.head_commit.message || format('manual update {0}', github.sha) }}"
