@@ -1,5 +1,7 @@
+import { JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono/700Bold";
+import { useFonts } from "expo-font";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, PixelRatio, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { reducedMotion } from "@/lib/fx";
 import { PORTRAIT_SETTINGS } from "@/lib/surprise/settings";
 import {
@@ -12,7 +14,13 @@ import {
 } from "@/lib/surprise/portrait";
 
 const FPS = 15;
-const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
+/**
+ * A bundled monospace font. Phones' own "monospace" can't be trusted: on some (e.g. ColorOS)
+ * spaces come out narrower than letters, which shifts every colour layer differently and
+ * shreds the picture. JetBrains Mono is exactly 0.6em per character, spaces included.
+ */
+const MONO = "JetBrainsMono_700Bold";
+const FALLBACK_MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const BG_RAMP = " .,:;~-";
 
 /**
@@ -22,13 +30,20 @@ const BG_RAMP = " .,:;~-";
  */
 export function AsciiPortrait({ photo }: { photo: PhotoGrid }) {
   const { width: W, height: H } = useWindowDimensions();
+  const [fontLoaded, fontError] = useFonts({ JetBrainsMono_700Bold });
+  const fontReady = fontLoaded || !!fontError;
+  const font = fontLoaded ? MONO : FALLBACK_MONO;
   const portrait = useMemo(() => buildPortrait(photo, PORTRAIT_SETTINGS), [photo]);
   const anim = useMemo(() => createAnimator(portrait), [portrait]);
   const { cols, rows } = portrait;
 
   // Fit the width (or 90% of the height), characters 0.6 as wide as they are tall.
-  const cellW = Math.min((W * 0.96) / cols, ((H * 0.9) / rows) * CHAR_ASPECT);
-  const cellH = cellW / CHAR_ASPECT;
+  // The font size is snapped to whole device pixels: Android rounds it up otherwise, which
+  // would make the text a little wider than the grid we lay out and touch against.
+  const fit = Math.min((W * 0.96) / cols, ((H * 0.9) / rows) * CHAR_ASPECT) / CHAR_ASPECT;
+  const ratio = PixelRatio.get();
+  const cellH = Math.max(1, Math.floor(fit * ratio)) / ratio;
+  const cellW = cellH * CHAR_ASPECT;
   const pw = cols * cellW;
   const ph = rows * cellH;
   const left = (W - pw) / 2;
@@ -38,8 +53,9 @@ export function AsciiPortrait({ photo }: { photo: PhotoGrid }) {
   const start = useRef(0);
   const [layers, setLayers] = useState<string[]>(() => portrait.layerColours.map(() => ""));
 
-  // The frame loop.
+  // The frame loop (starts once the font is in, so the reveal is seen from the beginning).
   useEffect(() => {
+    if (!fontReady) return;
     start.current = Date.now();
     const motion = reducedMotion() ? 0.2 : 1;
     const tick = () => {
@@ -51,7 +67,7 @@ export function AsciiPortrait({ photo }: { photo: PhotoGrid }) {
     tick();
     const id = setInterval(tick, 1000 / FPS);
     return () => clearInterval(id);
-  }, [anim, cellW, cellH, H]);
+  }, [anim, cellW, cellH, H, fontReady]);
 
   // Camera: starts close on her face and pulls back during the reveal, then drifts and breathes.
   const [zoom] = useState(() => new Animated.Value(reducedMotion() ? 1 : 1.9));
@@ -59,7 +75,7 @@ export function AsciiPortrait({ photo }: { photo: PhotoGrid }) {
   const [driftX] = useState(() => new Animated.Value(0));
   const [driftY] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    if (reducedMotion()) return;
+    if (reducedMotion() || !fontReady) return;
     const swing = (v: Animated.Value, ms: number) =>
       Animated.loop(
         Animated.sequence([
@@ -81,7 +97,7 @@ export function AsciiPortrait({ photo }: { photo: PhotoGrid }) {
     ]);
     all.start();
     return () => all.stop();
-  }, [zoom, breath, driftX, driftY]);
+  }, [zoom, breath, driftX, driftY, fontReady]);
 
   // Scale around her face rather than the middle of the portrait.
   const ax = portrait.focus.c * cellW - pw / 2;
@@ -136,7 +152,7 @@ export function AsciiPortrait({ photo }: { photo: PhotoGrid }) {
         style={[
           styles.text,
           styles.backdrop,
-          { fontSize: backdrop.size, lineHeight: backdrop.size, width: backdrop.width },
+          { fontFamily: font, fontSize: backdrop.size, lineHeight: backdrop.size, width: backdrop.width },
         ]}
       >
         {backdrop.text}
@@ -145,7 +161,7 @@ export function AsciiPortrait({ photo }: { photo: PhotoGrid }) {
         <Animated.View style={[StyleSheet.absoluteFill, camera]}>
           <Animated.View style={[StyleSheet.absoluteFill, chest]}>
             {layers.map((text, i) => (
-              <Layer key={i} text={text} colour={portrait.layerColours[i]} size={cellH} width={pw * 1.3} />
+              <Layer key={i} text={text} colour={portrait.layerColours[i]} font={font} size={cellH} width={pw * 1.3} />
             ))}
           </Animated.View>
         </Animated.View>
@@ -155,11 +171,23 @@ export function AsciiPortrait({ photo }: { photo: PhotoGrid }) {
 }
 
 /** One colour of the portrait. Only re-renders when its characters change. */
-const Layer = memo(function Layer({ text, colour, size, width }: { text: string; colour: string; size: number; width: number }) {
+const Layer = memo(function Layer({
+  text,
+  colour,
+  font,
+  size,
+  width,
+}: {
+  text: string;
+  colour: string;
+  font: string;
+  size: number;
+  width: number;
+}) {
   return (
     <Text
       allowFontScaling={false}
-      style={[styles.text, { color: colour, fontSize: size, lineHeight: size, width }]}
+      style={[styles.text, { color: colour, fontFamily: font, fontSize: size, lineHeight: size, width }]}
     >
       {text}
     </Text>
@@ -173,11 +201,11 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     top: 0,
-    fontFamily: MONO,
-    fontWeight: "700",
     includeFontPadding: false,
     textAlignVertical: "top",
     letterSpacing: 0,
+    // No code ligatures ("!=" → "≠" etc.): every character keeps its own cell.
+    fontVariant: ["no-contextual", "no-common-ligatures"],
   },
-  backdrop: { color: "rgba(255,255,255,0.07)", fontWeight: "400" },
+  backdrop: { color: "rgba(255,255,255,0.07)" },
 });
