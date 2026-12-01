@@ -57,4 +57,10 @@ jobs:
 
       - name: Publish update
         # Android only: without --platform it also exports web, which needs react-native-web.
-        run: eas update --channel preview --environment preview --platform android --message "${{ github.event.head_commit.message || format('manual update {0}', github.sha) }}"
+        # The commit message goes through an env var, never pasted into the script: quotes in
+        # it broke the command (and could have run arbitrary shell). Only its first line is used.
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || format('manual update {0}', github.sha) }}
+        run: |
+          MESSAGE="$(printf '%s\n' "$COMMIT_MESSAGE" | head -n 1)"
+          eas update --channel preview --environment preview --platform android --message "$MESSAGE"
