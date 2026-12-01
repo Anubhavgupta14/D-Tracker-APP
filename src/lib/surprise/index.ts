@@ -7,9 +7,9 @@ import type { PhotoGrid } from "./portrait";
    ============================================================ */
 
 /**
- * photo.local.ts is gitignored (see scripts/embed-portrait.js). Metro treats a
- * require inside try/catch as optional, so the app still builds without it;
- * the gift just doesn't appear.
+ * photo.local.ts comes from scripts/embed-portrait.js. Metro treats a require
+ * inside try/catch as optional, so the app still builds without it; the gift
+ * just doesn't appear.
  */
 function loadPhoto(): PhotoGrid | null {
   try {

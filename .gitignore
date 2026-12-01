@@ -43,6 +43,5 @@ yarn-error.*
 # local env (holds the server URL)
 .env
 
-# Her photo for the surprise portrait (scripts/embed-portrait.js). Never commit it.
-src/lib/surprise/photo.local.ts
+# Original full-size photos (the app only needs src/lib/surprise/photo.local.ts).
 /IMG_*.jpg

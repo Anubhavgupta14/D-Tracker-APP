@@ -43,7 +43,7 @@ export const REVEAL_SECONDS = 3.4;
 const RAMP = "  .:-~=+*?!7%8@0";
 const SCRAMBLE = "!<>-_\\/[]{}=+*^?#%@$&01";
 /** How many colours the portrait is reduced to (one text layer each). */
-const COLOURS = 10;
+const COLOURS = 16;
 /** Soft edge, in characters: the portrait melts into the backdrop. */
 const FEATHER = 5;
 

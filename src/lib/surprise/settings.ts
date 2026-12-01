@@ -11,10 +11,10 @@ import type { PortraitSettings } from "./portrait";
  */
 export const PORTRAIT_SETTINGS: PortraitSettings = {
   eyes: [
-    { x: 0.367, y: 0.387, w: 0.104, h: 0.031 },
-    { x: 0.597, y: 0.387, w: 0.104, h: 0.031 },
+    { x: 0.367, y: 0.523, w: 0.104, h: 0.042 },
+    { x: 0.597, y: 0.523, w: 0.104, h: 0.042 },
   ],
-  face: { x: 0.482, y: 0.457, w: 0.23, h: 0.231 },
+  face: { x: 0.482, y: 0.616, w: 0.23, h: 0.31 },
   // Which way the hair blows: x 1 = right, -1 = left; y -0.2 = slightly up.
   wind: { x: 1, y: -0.2 },
 };
