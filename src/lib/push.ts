@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
 import { Platform } from "react-native";
 import { api, hasToken, loadToken } from "./api";
+import { PEOPLE } from "./config";
 
 /**
  * Push registration.
@@ -35,6 +36,13 @@ export async function getPushToken(): Promise<string | null> {
       await Notifications.setNotificationChannelAsync("default", {
         name: "Jarvis",
         importance: AndroidImportance.DEFAULT,
+      });
+      // Notifications he writes and sends from the admin page: high importance, so
+      // they pop up on screen instead of waiting quietly in the shade.
+      await Notifications.setNotificationChannelAsync("messages", {
+        name: `Messages from ${PEOPLE.him}`,
+        importance: AndroidImportance.HIGH,
+        vibrationPattern: [0, 180, 120, 180],
       });
     }
 

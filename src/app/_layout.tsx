@@ -21,7 +21,7 @@ import { loadToken, saveToken } from "@/lib/api";
 import { getCycleInfo } from "@/lib/cycle";
 import { buzz, burst } from "@/lib/fx";
 import { startHelp, useHelp } from "@/lib/help";
-import { useSurpriseReminder } from "@/lib/surprise/reminder";
+import { useNotificationTaps } from "@/lib/notificationTaps";
 import { hydrateChat } from "@/lib/jarvis/agent";
 import "@/lib/liveShare"; // defines the background location task
 import { registerPush } from "@/lib/push";
@@ -141,7 +141,7 @@ export default function RootLayout() {
                 />
               </Stack>
               <SyncPill />
-              <SurpriseReminder />
+              <NotificationTaps />
             </>
           ) : (
             <SafeAreaView style={styles.center}>
@@ -238,9 +238,9 @@ function Lock({ onUnlocked }: { onUnlocked: () => void }) {
   );
 }
 
-/** The 4:30 PM "something's waiting for you" reminder, and opening the surprise from it. */
-function SurpriseReminder() {
-  useSurpriseReminder();
+/** Tapping a notification Anubhav sent opens the screen he picked. */
+function NotificationTaps() {
+  useNotificationTaps();
   return null;
 }
 
