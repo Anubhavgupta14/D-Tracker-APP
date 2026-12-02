@@ -30,6 +30,19 @@ export const PEOPLE = {
   ],
 };
 
+/**
+ * For her daily energy need (TDEE) on the Today screen. Height and weight are read from
+ * Health Connect when she has logged them there; these are the fallback. Leave a value
+ * null if unknown: the TDEE line then explains what's missing instead of guessing.
+ */
+export const HER_BODY = {
+  birthYear: null as number | null,
+  heightCm: null as number | null,
+  weightKg: null as number | null,
+  /** Daily steps goal for the progress bar. */
+  stepGoal: 8000,
+};
+
 export const LIMITS = {
   cycleLength: { min: 21, max: 40 },
   periodLength: { min: 2, max: 10 },

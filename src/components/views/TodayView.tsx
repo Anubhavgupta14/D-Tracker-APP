@@ -8,11 +8,13 @@ import { addDays, diffDays, fmtLong, fmtShort, fromKey, greeting, toKey, type Da
 import { buzz, burst } from "@/lib/fx";
 import { actions } from "@/lib/store";
 import { C, SHADOW, mix, useTheme } from "@/lib/theme";
+import { healthSupported } from "@/lib/health";
 import { hasPortrait, useSurpriseOpened } from "@/lib/surprise";
 import { countdown, upcoming, useHolidays } from "@/lib/upcoming";
 import { CycleRing } from "../CycleRing";
 import { ChevronLeft, ChevronRight, RefreshIcon, SparkleIcon } from "../icons";
 import { Screen } from "../Screen";
+import { MovementCard } from "../MovementCard";
 import { SurpriseGift } from "../SurpriseGift";
 import { Btn, Card, Chip, Eyebrow, Float, Press, Reveal, SectionTitle, Slider, T, TOOLS, type ToolId } from "../ui";
 
@@ -249,6 +251,13 @@ export function TodayView({
               ))}
             </ScrollView>
           </LinearGradient>
+        </Reveal>
+      )}
+
+      {/* Steps, calories and TDEE from Health Connect (only on APKs that include it) */}
+      {healthSupported && (
+        <Reveal delay={nextDelay()}>
+          <MovementCard />
         </Reveal>
       )}
 
