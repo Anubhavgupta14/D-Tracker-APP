@@ -53,7 +53,7 @@ function Connect({ text, button, onPress }: { text: string; button: string; onPr
         {text}
       </T>
       <Btn kind="soft" small onPress={onPress} style={{ marginTop: 14, alignSelf: "flex-start" }}>
-        👟 {button}
+        {`👟 ${button}`}
       </Btn>
     </View>
   );
