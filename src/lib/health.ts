@@ -2,7 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking, Platform, TurboModuleRegistry } from "react-native";
 import type * as HealthConnect from "react-native-health-connect";
-import { HER_BODY, PEOPLE } from "./config";
+import { ageFrom } from "./body";
 
 /**
  * Steps, distance, calories and an energy-need (TDEE) estimate from Health Connect,
@@ -27,16 +27,16 @@ export type HealthStatus = "unsupported" | "checking" | "needs-install" | "needs
 export type DaySummary = { steps: number; distanceKm: number; activeKcal: number; totalKcal: number; hasData: boolean };
 
 export type Tdee =
-  | { kind: "estimate"; kcal: number; bmr: number; level: string; avgSteps: number | null }
-  | { kind: "missing"; need: string[] };
+  | { kind: "estimate"; kcal: number; bmr: number; level: string; avgSteps: number | null; age: number }
+  | { kind: "missing"; need: ("weight" | "height" | "age")[] };
 
 export type HealthData = {
   today: DaySummary;
   /** Average daily steps over the last 7 full days that have data. */
   avgSteps: number | null;
+  /** Her latest weight / height logged in Health Connect, if any. */
   weightKg: number | null;
   heightCm: number | null;
-  tdee: Tdee;
 };
 
 /* ============================================================
@@ -145,15 +145,20 @@ async function latestBody(now: Date): Promise<{ weightKg: number | null; heightC
  * TDEE = resting burn (Mifflin-St Jeor, for women: 10·kg + 6.25·cm − 5·age − 161) × an
  * activity factor from her average daily steps. An estimate, shown as one.
  */
-export function estimateTdee(weightKg: number | null, heightCm: number | null, avgSteps: number | null, now = new Date()): Tdee {
-  const { birthYear } = HER_BODY;
-  const need = [weightKg ? null : "weight", heightCm ? null : "height", birthYear ? null : "birth year"].filter(
-    (x): x is string => x !== null,
-  );
-  if (need.length || !weightKg || !heightCm || !birthYear) return { kind: "missing", need };
-  const { month, day } = PEOPLE.herBirthday;
-  const hadBirthday = now.getMonth() + 1 > month || (now.getMonth() + 1 === month && now.getDate() >= day);
-  const age = now.getFullYear() - birthYear - (hadBirthday ? 0 : 1);
+export function estimateTdee(
+  body: { weightKg?: number | null; heightCm?: number | null; birthYear?: number | null },
+  avgSteps: number | null,
+  now = new Date(),
+): Tdee {
+  const { weightKg, heightCm, birthYear } = body;
+  if (!weightKg || !heightCm || !birthYear) {
+    const need: ("weight" | "height" | "age")[] = [];
+    if (!weightKg) need.push("weight");
+    if (!heightCm) need.push("height");
+    if (!birthYear) need.push("age");
+    return { kind: "missing", need };
+  }
+  const age = ageFrom(birthYear, now);
   const bmr = 10 * weightKg + 6.25 * heightCm - 5 * age - 161;
   const [factor, level] =
     avgSteps === null
@@ -165,7 +170,7 @@ export function estimateTdee(weightKg: number | null, heightCm: number | null, a
           : avgSteps < 10000
             ? [1.55, "Moderately active"]
             : [1.725, "Very active"];
-  return { kind: "estimate", kcal: Math.round((bmr * factor) / 10) * 10, bmr: Math.round(bmr), level, avgSteps };
+  return { kind: "estimate", kcal: Math.round((bmr * factor) / 10) * 10, bmr: Math.round(bmr), level, avgSteps, age };
 }
 
 export async function readHealth(now = new Date()): Promise<HealthData> {
@@ -177,9 +182,7 @@ export async function readHealth(now = new Date()): Promise<HealthData> {
   ]);
   const days = week.filter((s): s is number => s !== null);
   const avgSteps = days.length ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : null;
-  const weightKg = body.weightKg ?? HER_BODY.weightKg;
-  const heightCm = body.heightCm ?? HER_BODY.heightCm;
-  return { today, avgSteps, weightKg, heightCm, tdee: estimateTdee(weightKg, heightCm, avgSteps, now) };
+  return { today, avgSteps, weightKg: body.weightKg, heightCm: body.heightCm };
 }
 
 /* ============================================================

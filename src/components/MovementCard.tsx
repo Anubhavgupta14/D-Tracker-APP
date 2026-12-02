@@ -1,8 +1,12 @@
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { ageFrom, birthYearFor, BODY_LIMITS, saveBody, useBody, type Body } from "@/lib/body";
 import { HER_BODY } from "@/lib/config";
-import { installHealthConnect, openHealthSettings, useHealth, type HealthData } from "@/lib/health";
+import { buzz } from "@/lib/fx";
+import { estimateTdee, installHealthConnect, openHealthSettings, useHealth, type HealthData } from "@/lib/health";
 import { C, useTheme } from "@/lib/theme";
-import { Btn, Card, Eyebrow, Press, T } from "./ui";
+import { Sheet } from "./Sheet";
+import { Btn, Card, Eyebrow, Field, Press, T } from "./ui";
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-IN");
 
@@ -61,7 +65,14 @@ function Connect({ text, button, onPress }: { text: string; button: string; onPr
 
 function Stats({ data }: { data: HealthData }) {
   const theme = useTheme();
-  const { today, tdee } = data;
+  const body = useBody();
+  const [editing, setEditing] = useState(false);
+  const { today } = data;
+  // What she typed in wins; then Health Connect; then the defaults in config.
+  const weightKg = body.weightKg ?? data.weightKg ?? HER_BODY.weightKg;
+  const heightCm = body.heightCm ?? data.heightCm ?? HER_BODY.heightCm;
+  const birthYear = body.birthYear ?? HER_BODY.birthYear;
+  const tdee = estimateTdee({ weightKg, heightCm, birthYear }, data.avgSteps);
   const goal = HER_BODY.stepGoal;
   const progress = Math.min(1, today.steps / goal);
 
@@ -92,28 +103,116 @@ function Stats({ data }: { data: HealthData }) {
       </View>
 
       <View style={[styles.tdee, { backgroundColor: theme.accentSoft }]}>
-        <T size={12} weight={700} color={theme.accentInk}>
-          DAILY ENERGY NEED (TDEE)
-        </T>
+        <View style={styles.rowBetween}>
+          <T size={12} weight={700} color={theme.accentInk}>
+            DAILY ENERGY NEED (TDEE)
+          </T>
+          {tdee.kind === "estimate" && (
+            <Press onPress={() => setEditing(true)} accessibilityRole="button" accessibilityLabel="Edit your details">
+              <T size={12} weight={700} color={theme.accentInk} style={{ textDecorationLine: "underline" }}>
+                Edit
+              </T>
+            </Press>
+          )}
+        </View>
         {tdee.kind === "estimate" ? (
           <>
             <T v="display" size={24} color={theme.accentInk} style={{ marginTop: 2 }}>
-              ≈ {fmt(tdee.kcal)} kcal/day
+              {`≈ ${fmt(tdee.kcal)} kcal/day`}
             </T>
             <T size={12} color={theme.accentInk} style={{ marginTop: 2, opacity: 0.85, lineHeight: 17 }}>
-              {tdee.level}
-              {tdee.avgSteps !== null ? ` · ${fmt(tdee.avgSteps)} steps/day this week` : ""} · resting burn{" "}
-              {fmt(tdee.bmr)} kcal
+              {`${tdee.level}${tdee.avgSteps !== null ? ` · ${fmt(tdee.avgSteps)} steps/day this week` : ""} · resting burn ${fmt(tdee.bmr)} kcal`}
+            </T>
+            <T size={11} color={theme.accentInk} style={{ marginTop: 4, opacity: 0.7 }}>
+              {`Based on ${weightKg} kg · ${heightCm} cm · ${tdee.age} yrs`}
             </T>
           </>
         ) : (
-          <T size={13} color={theme.accentInk} style={{ marginTop: 4, lineHeight: 18 }}>
-            {tdee.need.some((n) => n !== "birth year")
-              ? `Add your ${tdee.need.filter((n) => n !== "birth year").join(" and ")} in Health Connect (or Google Fit) to see this.`
-              : "Almost there: your birth year isn't set in the app yet."}
-          </T>
+          <>
+            <T size={13} color={theme.accentInk} style={{ marginTop: 4, lineHeight: 18 }}>
+              {`Add your ${tdee.need.join(", ")} to see how much energy your body needs each day.`}
+            </T>
+            <Btn small onPress={() => setEditing(true)} style={{ marginTop: 10, alignSelf: "flex-start" }}>
+              Add your details
+            </Btn>
+          </>
         )}
       </View>
+
+      <BodySheet
+        open={editing}
+        onClose={() => setEditing(false)}
+        initial={{ weightKg: weightKg ?? undefined, heightCm: heightCm ?? undefined, birthYear: birthYear ?? undefined }}
+      />
+    </View>
+  );
+}
+
+/* ---------- Her details for the TDEE (kept on this phone) ---------- */
+
+function BodySheet({ open, onClose, initial }: { open: boolean; onClose: () => void; initial: Body }) {
+  const [weight, setWeight] = useState("");
+  const [height, setHeight] = useState("");
+  const [age, setAge] = useState("");
+  const [err, setErr] = useState("");
+  // Fill the form from the current values each time it opens.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setWeight(initial.weightKg ? String(initial.weightKg) : "");
+      setHeight(initial.heightCm ? String(initial.heightCm) : "");
+      setAge(initial.birthYear ? String(ageFrom(initial.birthYear)) : "");
+      setErr("");
+    }
+  }
+
+  const save = () => {
+    const w = Number(weight.replace(",", "."));
+    const h = Number(height.replace(",", "."));
+    const a = Number(age);
+    const L = BODY_LIMITS;
+    if (!(w >= L.weightKg.min && w <= L.weightKg.max)) return setErr(`Weight should be between ${L.weightKg.min} and ${L.weightKg.max} kg.`);
+    if (!(h >= L.heightCm.min && h <= L.heightCm.max)) return setErr(`Height should be between ${L.heightCm.min} and ${L.heightCm.max} cm.`);
+    if (!(Number.isInteger(a) && a >= L.age.min && a <= L.age.max)) return setErr(`Age should be a whole number between ${L.age.min} and ${L.age.max}.`);
+    saveBody({ weightKg: Math.round(w * 10) / 10, heightCm: Math.round(h), birthYear: birthYearFor(a) });
+    buzz(12);
+    onClose();
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} eyebrow="Your details" title="For your energy need">
+      <View style={{ gap: 14 }}>
+        <Labeled label="Weight (kg)">
+          <Field value={weight} onChangeText={setWeight} keyboardType="decimal-pad" placeholder="e.g. 56" maxLength={5} />
+        </Labeled>
+        <Labeled label="Height (cm)">
+          <Field value={height} onChangeText={setHeight} keyboardType="number-pad" placeholder="e.g. 160" maxLength={3} />
+        </Labeled>
+        <Labeled label="Age">
+          <Field value={age} onChangeText={setAge} keyboardType="number-pad" placeholder="e.g. 25" maxLength={3} />
+        </Labeled>
+        {!!err && (
+          <T size={13} weight={600} color={C.berry}>
+            {err}
+          </T>
+        )}
+        <Btn onPress={save}>Save</Btn>
+        <T size={12} soft center style={{ lineHeight: 17 }}>
+          Saved only on this phone. Your age goes up by itself on your birthday.
+        </T>
+      </View>
+    </Sheet>
+  );
+}
+
+function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <T size={13} weight={700}>
+        {label}
+      </T>
+      {children}
     </View>
   );
 }
