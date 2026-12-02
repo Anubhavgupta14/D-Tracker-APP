@@ -53,6 +53,7 @@ export function UsView() {
     ours: { track: Track; addedAt: string | null }[];
     fromHer: Dedication[];
   } | null>(null);
+  const [oursError, setOursError] = useState("");
   const [toast, setToast] = useState("");
   const [dedicating, setDedicating] = useState<Track | null>(null);
 
@@ -75,10 +76,16 @@ export function UsView() {
     try {
       const [t, o] = await Promise.all([
         music.today(),
-        music.ours().catch(() => null),
+        music.ours().catch((e: Error) => {
+          setOursError(e.message);
+          return null;
+        }),
       ]);
       setToday(t);
-      if (o) setOurs(o);
+      if (o) {
+        setOurs(o);
+        setOursError("");
+      }
       setError(null);
     } catch (e) {
       setError(
@@ -187,6 +194,61 @@ export function UsView() {
             </Reveal>
           )}
 
+          {today && (
+            <Reveal delay={165}>
+              <View style={{ gap: 12 }}>
+                <SectionTitle>Saved for us 💞</SectionTitle>
+                <Card pad={8}>
+                  {ours && ours.ours.length > 0 ? (
+                    ours.ours.map((o, i) => (
+                      <TrackRow
+                        key={`o-${o.track.id}-${o.addedAt ?? i}`}
+                        track={o.track}
+                        sub={`${o.track.artist} · saved ${daysAgo(o.addedAt)}`}
+                      />
+                    ))
+                  ) : (
+                    <T size={13} soft style={styles.empty}>
+                      {oursError
+                        ? `Couldn't load your saved songs. (${oursError})`
+                        : "Tap 💞 Save on any song you find below and it lands here, in your shared playlist."}
+                    </T>
+                  )}
+                </Card>
+              </View>
+            </Reveal>
+          )}
+
+          {today && (
+            <Reveal delay={175}>
+              <View style={{ gap: 12 }}>
+                <SectionTitle>{`Dedicated to ${him} 💌`}</SectionTitle>
+                <Card pad={8}>
+                  {ours && ours.fromHer.length > 0 ? (
+                    ours.fromHer.map((d) => (
+                      <TrackRow
+                        key={`d-${d.id}`}
+                        track={{
+                          id: d.track_id,
+                          title: d.title,
+                          artist: d.artist,
+                          image: d.image,
+                        }}
+                        sub={`${d.note ? `“${d.note}” · ` : ""}${d.artist} · ${daysAgo(d.created_at)}`}
+                      />
+                    ))
+                  ) : (
+                    <T size={13} soft style={styles.empty}>
+                      {oursError
+                        ? `Couldn't load your dedications. (${oursError})`
+                        : `Tap 💌 Dedicate on any song you find below to send it to ${him}. He gets an email.`}
+                    </T>
+                  )}
+                </Card>
+              </View>
+            </Reveal>
+          )}
+
           {today && today.recent.length > 0 && (
             <Reveal delay={180}>
               <View style={{ gap: 12 }}>
@@ -214,51 +276,6 @@ export function UsView() {
               />
             </Reveal>
           </View>
-
-          {ours && (ours.ours.length > 0 || ours.fromHer.length > 0) && (
-            <Reveal delay={300}>
-              <View style={{ gap: 12 }}>
-                <SectionTitle>Your songs</SectionTitle>
-                {ours.ours.length > 0 && (
-                  <Card pad={8}>
-                    <Eyebrow
-                      style={{ margin: 8 }}
-                    >{`Saved to ${settings.herName} & ${him} 💞`}</Eyebrow>
-                    {ours.ours.slice(0, 20).map((o) => (
-                      <TrackRow
-                        key={`o-${o.track.id}`}
-                        track={o.track}
-                        sub={o.track.artist}
-                      />
-                    ))}
-                  </Card>
-                )}
-                {ours.fromHer.length > 0 && (
-                  <Card pad={8}>
-                    <Eyebrow
-                      style={{ margin: 8 }}
-                    >{`Dedicated to ${him} 💌`}</Eyebrow>
-                    {ours.fromHer.slice(0, 20).map((d) => (
-                      <TrackRow
-                        key={`d-${d.id}`}
-                        track={{
-                          id: d.track_id,
-                          title: d.title,
-                          artist: d.artist,
-                          image: d.image,
-                        }}
-                        sub={
-                          d.note
-                            ? `“${d.note}”`
-                            : `${d.artist} · ${daysAgo(d.created_at)}`
-                        }
-                      />
-                    ))}
-                  </Card>
-                )}
-              </View>
-            </Reveal>
-          )}
         </Screen>
       </KeyboardAvoidingView>
 
@@ -850,6 +867,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   chip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  empty: { padding: 10, lineHeight: 19 },
   artEmpty: {
     backgroundColor: C.bg2,
     alignItems: "center",
