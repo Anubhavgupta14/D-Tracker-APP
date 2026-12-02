@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking, Platform, TurboModuleRegistry } from "react-native";
 import type * as HealthConnect from "react-native-health-connect";
+import { api, postJSON } from "./api";
 import { ageFrom } from "./body";
 
 /**
@@ -226,4 +227,57 @@ export function useHealth() {
   }, []);
 
   return { status, data, connect, refresh };
+}
+
+/* ============================================================
+   Sharing with him (only while she has it switched on)
+   ============================================================ */
+
+const SHARE_EVERY_MS = 15 * 60 * 1000;
+let lastShared = 0;
+
+const dayKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/**
+ * Send today's and the last 7 days' totals to his admin page. At most every 15 minutes
+ * (pass force when she has just switched sharing on). Failures are quiet: next time.
+ */
+export async function shareHealth(
+  extra: { tdeeKcal: number | null; weightKg: number | null; heightCm: number | null },
+  force = false,
+  now = new Date(),
+) {
+  if (!healthSupported) return;
+  if (!force && Date.now() - lastShared < SHARE_EVERY_MS) return;
+  lastShared = Date.now();
+  try {
+    const today0 = startOfDay(now);
+    const ranges: [Date, Date][] = [[today0, now]];
+    for (let i = 1; i <= 7; i++) ranges.push([addDays(today0, -i), addDays(today0, -i + 1)]);
+    const sums = await Promise.all(ranges.map(([a, b]) => daySummary(a, b)));
+    const days = sums.map((s, i) => ({
+      day: dayKey(ranges[i][0]),
+      steps: s.steps,
+      distance_km: Math.round(s.distanceKm * 100) / 100,
+      active_kcal: s.activeKcal,
+      total_kcal: s.totalKcal || null,
+      // Her body details only travel with today's row.
+      ...(i === 0 ? { tdee_kcal: extra.tdeeKcal, weight_kg: extra.weightKg, height_cm: extra.heightCm } : {}),
+    }));
+    await postJSON("/api/health", { days });
+  } catch {
+    lastShared = 0; // try again next time
+  }
+}
+
+/** She switched sharing off: delete everything shared so far. */
+export async function stopSharingHealth(): Promise<boolean> {
+  lastShared = 0;
+  try {
+    const res = await api("/api/health", { method: "DELETE" });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }

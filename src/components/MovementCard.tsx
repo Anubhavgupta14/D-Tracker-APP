@@ -1,9 +1,18 @@
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import { StyleSheet, Switch, View } from "react-native";
 import { ageFrom, birthYearFor, BODY_LIMITS, saveBody, useBody, type Body } from "@/lib/body";
 import { HER_BODY } from "@/lib/config";
 import { buzz } from "@/lib/fx";
-import { estimateTdee, installHealthConnect, openHealthSettings, useHealth, type HealthData } from "@/lib/health";
+import {
+  estimateTdee,
+  installHealthConnect,
+  openHealthSettings,
+  shareHealth,
+  stopSharingHealth,
+  useHealth,
+  type HealthData,
+} from "@/lib/health";
+import { useAppState } from "@/lib/store";
 import { C, useTheme } from "@/lib/theme";
 import { Sheet } from "./Sheet";
 import { Btn, Card, Eyebrow, Field, Press, T } from "./ui";
@@ -73,6 +82,20 @@ function Stats({ data }: { data: HealthData }) {
   const heightCm = body.heightCm ?? data.heightCm ?? HER_BODY.heightCm;
   const birthYear = body.birthYear ?? HER_BODY.birthYear;
   const tdee = estimateTdee({ weightKg, heightCm, birthYear }, data.avgSteps);
+  const tdeeKcal = tdee.kind === "estimate" ? tdee.kcal : null;
+  const sharing = body.shareWithHim === true;
+
+  // While she shares, keep his page up to date (throttled inside shareHealth).
+  useEffect(() => {
+    if (sharing) void shareHealth({ tdeeKcal, weightKg: weightKg ?? null, heightCm: heightCm ?? null });
+  }, [sharing, data, tdeeKcal, weightKg, heightCm]);
+
+  const setSharing = (on: boolean) => {
+    buzz(8);
+    saveBody({ ...body, shareWithHim: on });
+    if (on) void shareHealth({ tdeeKcal, weightKg: weightKg ?? null, heightCm: heightCm ?? null }, true);
+    else void stopSharingHealth();
+  };
   const goal = HER_BODY.stepGoal;
   const progress = Math.min(1, today.steps / goal);
 
@@ -139,10 +162,40 @@ function Stats({ data }: { data: HealthData }) {
         )}
       </View>
 
+      <ShareRow on={sharing} onChange={setSharing} />
+
       <BodySheet
         open={editing}
         onClose={() => setEditing(false)}
         initial={{ weightKg: weightKg ?? undefined, heightCm: heightCm ?? undefined, birthYear: birthYear ?? undefined }}
+      />
+    </View>
+  );
+}
+
+/* ---------- Sharing with him (her choice, off by default) ---------- */
+
+function ShareRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const theme = useTheme();
+  const him = useAppState().settings.partnerName;
+  return (
+    <View style={styles.shareRow}>
+      <View style={{ flex: 1 }}>
+        <T size={14} weight={700}>
+          {`Share with ${him}`}
+        </T>
+        <T size={12} soft style={{ marginTop: 2, lineHeight: 17 }}>
+          {on
+            ? `${him} sees your daily steps, calories and energy need. Turn off anytime; that deletes what was shared.`
+            : `Let ${him} see your daily steps, calories and energy need on his page.`}
+        </T>
+      </View>
+      <Switch
+        value={on}
+        onValueChange={onChange}
+        trackColor={{ false: C.line, true: theme.accent }}
+        thumbColor="#fff"
+        accessibilityLabel={`Share my movement with ${him}`}
       />
     </View>
   );
@@ -238,4 +291,5 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: "row", gap: 8, marginTop: 14 },
   tile: { flex: 1, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 10, backgroundColor: C.bg },
   tdee: { borderRadius: 16, padding: 14, marginTop: 12 },
+  shareRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
 });

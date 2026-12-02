@@ -3,15 +3,18 @@ import { useSyncExternalStore } from "react";
 import { PEOPLE } from "./config";
 
 /**
- * Her weight, height and age for the TDEE estimate, as she typed them in the app.
- * Kept only on this phone (body.json), never sent anywhere. Age is stored as a birth
- * year (worked out with her birthday from config), so it goes up by itself each year.
+ * Her weight, height and age for the TDEE estimate, as she typed them in the app, and
+ * whether she shares her daily movement with him. Kept on this phone (body.json); they
+ * only leave it, as part of her daily totals, while she has sharing switched on. Age
+ * is stored as a birth year (with her birthday from config), so it goes up each year.
  */
 export interface Body {
   weightKg?: number;
   heightCm?: number;
   birthYear?: number;
   savedAt?: string;
+  /** She chose to share her daily movement with him (his admin page). Off by default. */
+  shareWithHim?: boolean;
 }
 
 export const BODY_LIMITS = {
@@ -41,7 +44,8 @@ let body: Body = read();
 const listeners = new Set<() => void>();
 
 export function saveBody(next: Body) {
-  body = { ...next, savedAt: new Date().toISOString() };
+  // Keep the sharing choice unless this save changes it.
+  body = { shareWithHim: body.shareWithHim, ...next, savedAt: new Date().toISOString() };
   listeners.forEach((l) => l());
   try {
     const f = file();
