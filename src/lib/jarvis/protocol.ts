@@ -62,7 +62,8 @@ export type ToolName =
   | "recommend_songs"
   | "open_comfort_tool"
   | "log_cycle"
-  | "start_help_mode";
+  | "start_help_mode"
+  | "spotify_music";
 
 /**
  * Where each tool runs:
@@ -80,6 +81,7 @@ export const TOOL_KIND: Record<ToolName, "server" | "action" | "ask"> = {
   open_comfort_tool: "action",
   log_cycle: "action",
   start_help_mode: "action",
+  spotify_music: "server",
 };
 
 export interface DatePlanStop {
@@ -106,6 +108,10 @@ export interface SongPick {
   title: string;
   artist: string;
   why?: string;
+  /** Filled in by the server when it found the exact song on Spotify. */
+  trackId?: string;
+  url?: string;
+  image?: string | null;
 }
 
 export interface SongSet {

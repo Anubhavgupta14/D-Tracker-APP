@@ -15,6 +15,7 @@ import { CycleRing } from "../CycleRing";
 import { ChevronLeft, ChevronRight, RefreshIcon, SparkleIcon } from "../icons";
 import { Screen } from "../Screen";
 import { MovementCard } from "../MovementCard";
+import { SongOfDayCard } from "../SongOfDayCard";
 import { SurpriseGift } from "../SurpriseGift";
 import { Btn, Card, Chip, Eyebrow, Float, Press, Reveal, SectionTitle, Slider, T, TOOLS, type ToolId } from "../ui";
 
@@ -187,6 +188,9 @@ export function TodayView({
           <SurpriseGift partnerName={settings.partnerName} />
         </Reveal>
       )}
+
+      {/* The song he dedicated today (hidden when there isn't one) */}
+      <SongOfDayCard him={settings.partnerName} />
 
       {/* Ring */}
       {info ? (

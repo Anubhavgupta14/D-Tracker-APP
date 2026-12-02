@@ -39,6 +39,14 @@ export const HeartIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const MusicIcon = (p: IconProps) => (
+  <Svg {...base(p)}>
+    <Path d="M9 18V5l11-2v13" />
+    <Circle cx="6" cy="18" r="3" />
+    <Circle cx="17" cy="16" r="3" />
+  </Svg>
+);
+
 export const UserIcon = (p: IconProps) => (
   <Svg {...base(p)}>
     <Circle cx="12" cy="8.5" r="4" />

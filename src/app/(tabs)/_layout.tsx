@@ -3,7 +3,7 @@ import { Tabs, type BottomTabBarProps } from "expo-router/js-tabs";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarIcon, HomeIcon, SparkleIcon, WandIcon, type IconProps } from "@/components/icons";
+import { CalendarIcon, HeartIcon, HomeIcon, MusicIcon, SparkleIcon, WandIcon, type IconProps } from "@/components/icons";
 import { HoldButton } from "@/components/HoldButton";
 import { PermissionPrompt } from "@/components/PermissionPrompt";
 import { Sheet } from "@/components/Sheet";
@@ -22,12 +22,13 @@ import { C, DarkContext, useTheme } from "@/lib/theme";
 const TABS: { name: string; label: string; Icon: (p: IconProps) => React.ReactNode }[] = [
   { name: "index", label: "Today", Icon: HomeIcon },
   { name: "calendar", label: "Calendar", Icon: CalendarIcon },
+  { name: "us", label: "Us", Icon: MusicIcon },
+  { name: "care", label: "Comfort", Icon: HeartIcon },
   { name: "glow", label: "Glow", Icon: WandIcon },
   { name: "jarvis", label: "Jarvis", Icon: SparkleIcon },
 ];
-// Care isn't in the bar (it opens from Today), but it's still a tab screen so the tools sheet works there.
-/** The SOS button sits dead centre, between Calendar and Glow. */
-const SOS_SLOT = 2;
+/** The SOS button sits dead centre: three tabs on each side (Us | SOS | Comfort). */
+const SOS_SLOT = 3;
 const SLOTS = TABS.length + 1;
 const slotOf = (i: number) => (i >= SOS_SLOT ? i + 1 : i);
 
@@ -63,7 +64,6 @@ export default function TabsLayout() {
         {TABS.map((t) => (
           <Tabs.Screen key={t.name} name={t.name} options={{ title: t.label }} />
         ))}
-        <Tabs.Screen name="care" options={{ title: "Care" }} />
       </Tabs>
 
       <Sheet
@@ -132,7 +132,8 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
                 }}
               >
                 <Icon size={22} color={color} strokeWidth={on ? 2.4 : 2} />
-                <T weight={700} size={11} color={color}>
+                {/* Seven slots on a small phone: shrink a long label a touch rather than wrap it. */}
+                <T weight={700} size={11} color={color} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                   {label}
                 </T>
               </Pressable>
@@ -181,7 +182,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 8,
   },
-  navWrap: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16 },
+  navWrap: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 12 },
   bar: {
     borderRadius: 28,
     padding: 6,
@@ -193,5 +194,5 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: "row" },
   pill: { position: "absolute", top: 0, bottom: 0, left: 0, borderRadius: 22 },
-  tab: { flex: 1, alignItems: "center", gap: 2, paddingVertical: 8 },
+  tab: { flex: 1, alignItems: "center", gap: 2, paddingVertical: 8, paddingHorizontal: 1 },
 });

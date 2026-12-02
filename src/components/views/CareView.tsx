@@ -22,7 +22,7 @@ export function CareView({
   state: AppState;
   info: CycleInfo | null;
   openTool: (t: ToolId) => void;
-  /** Care isn't in the tab bar on Android, so it needs its own way home. */
+  /** Optional "‹ Today" link (Comfort Corner is in the tab bar now, so it isn't passed). */
   onBack?: () => void;
 }) {
   const small: ToolId[] = ["call", "stretch", "game"];

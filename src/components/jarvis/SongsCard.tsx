@@ -1,16 +1,18 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { Linking, StyleSheet, View } from "react-native";
+import { Image, Linking, StyleSheet, View } from "react-native";
 import type { SongSet } from "@/lib/jarvis/protocol";
 import { Press, T } from "../ui";
 
 /**
  * A little card of uplifting songs Jarvis suggests when she's low. Each opens in
- * Spotify or YouTube — we build a SEARCH link from the title + artist (not a track
- * id), so a link never 404s on a song that was named slightly differently.
+ * Spotify or YouTube. When the server found the exact song on Spotify it sends its
+ * link and album art; otherwise we build a SEARCH link from the title + artist, so a
+ * link never 404s on a song that was named slightly differently.
  */
 
 const q = (song: { title: string; artist: string }) => encodeURIComponent(`${song.title} ${song.artist}`);
-const spotify = (s: { title: string; artist: string }) => `https://open.spotify.com/search/${q(s)}`;
+const spotify = (s: { title: string; artist: string; url?: string }) =>
+  s.url?.startsWith("https://open.spotify.com/") ? s.url : `https://open.spotify.com/search/${q(s)}`;
 const youtube = (s: { title: string; artist: string }) => `https://www.youtube.com/results?search_query=${q(s)}`;
 
 const open = (url: string) => void Linking.openURL(url).catch(() => {});
@@ -40,6 +42,9 @@ export function SongsCard({ set }: { set: SongSet }) {
       <View style={{ padding: 16, gap: 14 }}>
         {songs.map((s, i) => (
           <View key={i} style={styles.song}>
+            {!!s.image && s.image.startsWith("https://") && (
+              <Image source={{ uri: s.image }} style={styles.art} accessibilityIgnoresInvertColors />
+            )}
             <View style={{ flex: 1, minWidth: 0 }}>
               <T weight={600} style={{ lineHeight: 20 }}>
                 {s.title}
@@ -101,5 +106,6 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   actions: { gap: 6, alignItems: "stretch" },
+  art: { width: 48, height: 48, borderRadius: 8 },
   btn: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, alignItems: "center" },
 });
