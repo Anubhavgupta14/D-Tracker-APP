@@ -2,15 +2,29 @@ import { useEffect, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { buzz } from "@/lib/fx";
 import { startLiveShare, stopLiveShare, useLiveShare } from "@/lib/liveShare";
-import { C } from "@/lib/theme";
-import { Btn, Card, Chip, T } from "./ui";
+import { C, useTheme } from "@/lib/theme";
+import { MinusIcon, PlusIcon } from "./icons";
+import { Btn, Card, Chip, Press, T } from "./ui";
 
 const DURATIONS = [
   { label: "15 min", minutes: 15 },
   { label: "1 hour", minutes: 60 },
+  { label: "2 hours", minutes: 120 },
   { label: "4 hours", minutes: 240 },
   { label: "8 hours", minutes: 480 },
 ];
+
+/** Custom length: 15-minute steps, up to the server's 12-hour limit. */
+const CUSTOM = { min: 15, max: 12 * 60, step: 15 };
+
+/** "45 min", "1 hour", "2 hours", "2 h 30 min". */
+function fmtDuration(minutes: number) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (!h) return `${m} min`;
+  if (!m) return h === 1 ? "1 hour" : `${h} hours`;
+  return `${h} h ${m} min`;
+}
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 
@@ -18,6 +32,8 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "n
 export function LiveShareCard({ partnerName }: { partnerName: string }) {
   const live = useLiveShare();
   const [minutes, setMinutes] = useState(60);
+  const [custom, setCustom] = useState(false);
+  const theme = useTheme();
   const [error, setError] = useState("");
   // For "sent 2 min ago"; ticks while sharing.
   const [now, setNow] = useState(() => Date.now());
@@ -79,11 +95,44 @@ export function LiveShareCard({ partnerName }: { partnerName: string }) {
       </View>
       <View style={styles.chips}>
         {DURATIONS.map((d) => (
-          <Chip key={d.minutes} pressed={minutes === d.minutes} onPress={() => setMinutes(d.minutes)}>
+          <Chip
+            key={d.minutes}
+            pressed={!custom && minutes === d.minutes}
+            onPress={() => {
+              setCustom(false);
+              setMinutes(d.minutes);
+            }}
+          >
             {d.label}
           </Chip>
         ))}
+        <Chip pressed={custom} onPress={() => setCustom(true)}>
+          Custom
+        </Chip>
       </View>
+      {custom && (
+        <View style={styles.custom}>
+          <Press
+            style={styles.round}
+            onPress={() => setMinutes((m) => Math.max(CUSTOM.min, m - CUSTOM.step))}
+            disabled={minutes <= CUSTOM.min}
+            accessibilityLabel="15 minutes less"
+          >
+            <MinusIcon size={20} />
+          </Press>
+          <T v="display" size={26} color={theme.accent} style={{ minWidth: 130, textAlign: "center" }}>
+            {fmtDuration(minutes)}
+          </T>
+          <Press
+            style={styles.round}
+            onPress={() => setMinutes((m) => Math.min(CUSTOM.max, m + CUSTOM.step))}
+            disabled={minutes >= CUSTOM.max}
+            accessibilityLabel="15 minutes more"
+          >
+            <PlusIcon size={20} />
+          </Press>
+        </View>
+      )}
       {error ? (
         <T size={13} weight={600} color={C.berry} style={{ marginTop: 10 }}>
           {error}
@@ -95,7 +144,7 @@ export function LiveShareCard({ partnerName }: { partnerName: string }) {
         </Btn>
       ) : (
         <Btn style={{ marginTop: 14 }} disabled={live.status === "starting"} onPress={() => void start()}>
-          {live.status === "starting" ? "Starting…" : `Share for ${DURATIONS.find((d) => d.minutes === minutes)?.label}`}
+          {live.status === "starting" ? "Starting…" : `Share for ${fmtDuration(minutes)}`}
         </Btn>
       )}
     </Card>
@@ -107,4 +156,16 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
   on: { borderColor: "rgba(47,158,110,0.35)" },
   dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: "#2f9e6e" },
+  custom: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, marginTop: 14 },
+  // Same as the Stepper's round buttons in ui.tsx.
+  round: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: C.card,
+    borderWidth: 1.5,
+    borderColor: C.line,
+  },
 });
