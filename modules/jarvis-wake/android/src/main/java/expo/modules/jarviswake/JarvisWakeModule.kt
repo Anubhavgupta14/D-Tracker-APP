@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.core.content.ContextCompat
+import android.util.Log
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -49,15 +49,26 @@ class JarvisWakeModule : Module() {
       WakeDetector.isRunning
     }
 
-    /** Start the visible listening service (only works while the app is in the foreground). */
+    /**
+     * Start the visible listening service. Only called while the app is in the foreground,
+     * so a plain startService is allowed; the service then promotes itself. (Not
+     * startForegroundService: if Android then refused the promotion, that would crash the app.)
+     */
     Function("startService") { title: String, text: String ->
       val intent = Intent(context, WakeService::class.java).putExtra("title", title).putExtra("text", text)
       try {
-        ContextCompat.startForegroundService(context, intent)
+        context.startService(intent)
         true
       } catch (e: Exception) {
+        Log.e("JarvisWake", "Couldn't start the listening service", e)
+        WakeService.lastError = e.message ?: e.javaClass.simpleName
         false
       }
+    }
+
+    /** Why the listening service last failed to start (null if it's fine). */
+    Function("serviceError") {
+      WakeService.lastError
     }
 
     Function("stopService") {

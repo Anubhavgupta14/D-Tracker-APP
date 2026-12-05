@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 
@@ -24,6 +25,8 @@ class WakeService : Service() {
     const val ACTION_STOP = "expo.modules.jarviswake.STOP"
 
     @Volatile var running = false
+    /** Why Android refused the last start, for the app's diagnostics (null if it worked). */
+    @Volatile var lastError: String? = null
     /** Set by the module so JavaScript hears when she stops it from the notification. */
     @Volatile var onStoppedByUser: (() -> Unit)? = null
   }
@@ -70,8 +73,13 @@ class WakeService : Service() {
     try {
       ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
       running = true
-    } catch (e: Exception) {
-      // Android refuses a microphone service started from the background, or without the mic permission.
+      lastError = null
+    } catch (e: Throwable) {
+      // Android refuses a microphone service started from the background, or without the mic
+      // permission. Safe to just stop: it was started with startService, not
+      // startForegroundService, so there's no "must call startForeground" deadline to miss.
+      Log.e("JarvisWake", "Couldn't start the listening service", e)
+      lastError = e.message ?: e.javaClass.simpleName
       running = false
       stopSelf()
     }

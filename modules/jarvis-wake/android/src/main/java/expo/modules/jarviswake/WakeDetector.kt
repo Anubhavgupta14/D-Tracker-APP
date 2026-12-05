@@ -10,6 +10,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import java.nio.FloatBuffer
 
@@ -111,6 +112,7 @@ object WakeDetector {
       )
       if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Couldn't open the microphone")
       recorder.startRecording()
+      Log.i("JarvisWake", "Listening for \"Hey Jarvis\" (threshold $threshold)")
 
       val pipeline = Pipeline()
       val chunk = ShortArray(CHUNK)
@@ -127,10 +129,12 @@ object WakeDetector {
         val now = SystemClock.elapsedRealtime()
         if (score >= threshold && now - lastWake > DEBOUNCE_MS) {
           lastWake = now
+          Log.i("JarvisWake", "Heard \"Hey Jarvis\" (score $score)")
           onWake(score)
         }
       }
     } catch (e: Throwable) {
+      Log.e("JarvisWake", "Wake detector stopped", e)
       running = false
       onError(e.message ?: e.javaClass.simpleName)
     } finally {

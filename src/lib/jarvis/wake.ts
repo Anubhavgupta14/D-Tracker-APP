@@ -18,7 +18,12 @@ import { File, Paths } from "expo-file-system";
 import * as Notifications from "expo-notifications";
 import { useSyncExternalStore } from "react";
 import { AndroidImportance } from "expo-notifications";
-import { AppState, PermissionsAndroid, Platform, type AppStateStatus } from "react-native";
+import {
+  AppState,
+  PermissionsAndroid,
+  Platform,
+  type AppStateStatus,
+} from "react-native";
 import JarvisWake from "../../../modules/jarvis-wake";
 import { PEOPLE } from "../config";
 import { buzz } from "../fx";
@@ -30,7 +35,15 @@ import { buzz } from "../fx";
 const THRESHOLD = 0.5;
 const ALERT_CHANNEL = "jarvis_wake_alert";
 
-export const wakeAvailable = Platform.OS === "android" && typeof JarvisWake?.startDetector === "function";
+export const wakeAvailable =
+  Platform.OS === "android" && typeof JarvisWake?.startDetector === "function";
+
+/**
+ * The first wake-word build started the background service in a way that crashed the app
+ * if Android refused it. Builds with the fix also have serviceError(); without it,
+ * background listening stays off.
+ */
+export const backgroundSafe = typeof JarvisWake?.serviceError === "function";
 
 /* ============================================================
    Her settings (kept on this phone)
@@ -54,14 +67,86 @@ const prefsFile = () => {
 function readPrefs(): WakePrefs {
   try {
     const f = prefsFile();
-    const saved = f?.exists ? (JSON.parse(f.textSync()) as Partial<WakePrefs>) : {};
-    return { enabled: saved.enabled === true, background: saved.background === true };
+    const saved = f?.exists
+      ? (JSON.parse(f.textSync()) as Partial<WakePrefs>)
+      : {};
+    return {
+      enabled: saved.enabled === true,
+      background: saved.background === true,
+    };
   } catch {
     return { enabled: false, background: false };
   }
 }
 
 let prefs = readPrefs();
+
+/* ============================================================
+   Crash guard: if the app dies while starting the wake word, switch that part off next
+   launch instead of crashing again and again.
+   ============================================================ */
+
+type Step = "service" | "detector";
+const guardFile = () => {
+  try {
+    return new File(Paths.document, "wake-guard.json");
+  } catch {
+    return null;
+  }
+};
+/** How long after a start we still blame a crash on it. */
+const GUARD_MS = 12_000;
+let guardTimer: ReturnType<typeof setTimeout> | undefined;
+
+function markStarting(step: Step) {
+  try {
+    const f = guardFile();
+    if (!f) return;
+    if (!f.exists) f.create({ intermediates: true });
+    f.write(JSON.stringify({ step, at: Date.now() })).catch(() => {});
+  } catch {
+    /* best effort */
+  }
+  clearTimeout(guardTimer);
+  guardTimer = setTimeout(() => {
+    try {
+      guardFile()?.delete();
+    } catch {
+      /* already gone */
+    }
+  }, GUARD_MS);
+}
+
+/** A start that never finished last time = the app crashed doing it. */
+function crashedLastTime(): Step | null {
+  try {
+    const f = guardFile();
+    if (!f?.exists) return null;
+    const { step } = JSON.parse(f.textSync()) as { step?: Step };
+    f.delete();
+    return step === "service" || step === "detector" ? step : null;
+  } catch {
+    return null;
+  }
+}
+
+const crashed = crashedLastTime();
+if (crashed) {
+  prefs =
+    crashed === "service"
+      ? { ...prefs, background: false }
+      : { enabled: false, background: false };
+  try {
+    prefsFile()
+      ?.write(JSON.stringify(prefs))
+      .catch(() => {});
+  } catch {
+    /* kept for this session */
+  }
+}
+const crashMessage = crashed
+  ? `Jarvis closed unexpectedly while starting ${crashed === "service" ? "background listening" : "the wake word"} last time, so I switched it off. Send Anubhav a screenshot of this.`
+  : "";
 
 /* ============================================================
    State the settings screen shows
@@ -76,7 +161,13 @@ export interface WakeState {
   lastHeardAt: number | null;
 }
 
-let state: WakeState = { prefs, listening: false, error: "", lastScore: null, lastHeardAt: null };
+let state: WakeState = {
+  prefs,
+  listening: false,
+  error: crashMessage,
+  lastScore: null,
+  lastHeardAt: null,
+};
 const listeners = new Set<() => void>();
 const publish = (patch: Partial<WakeState>) => {
   state = { ...state, ...patch };
@@ -148,7 +239,8 @@ let held = false;
  * Treat anything but "background" as in use: on Android, AppState.currentState can be
  * "unknown" right at launch, and no change event follows because the app is already open.
  */
-const inUse = (s: AppStateStatus | string | null | undefined) => s !== "background";
+const inUse = (s: AppStateStatus | string | null | undefined) =>
+  s !== "background";
 let appActive = inUse(AppState.currentState);
 let lastWake = 0;
 let queue: Promise<void> = Promise.resolve();
@@ -157,10 +249,32 @@ async function micAllowed(ask: boolean): Promise<boolean> {
   const perm = PermissionsAndroid.PERMISSIONS.RECORD_AUDIO;
   if (await PermissionsAndroid.check(perm)) return true;
   if (!ask) return false;
-  return (await PermissionsAndroid.request(perm)) === PermissionsAndroid.RESULTS.GRANTED;
+  return (
+    (await PermissionsAndroid.request(perm)) ===
+    PermissionsAndroid.RESULTS.GRANTED
+  );
 }
 
-const readable = (e: unknown) => ((e as Error)?.message ?? String(e)).slice(0, 160);
+const readable = (e: unknown) =>
+  ((e as Error)?.message ?? String(e)).slice(0, 160);
+
+/** Resolves once the app is active (or after 3 s), plus a short settle. */
+function backInFront(): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => setTimeout(resolve, 700);
+    if (AppState.currentState === "active") return done();
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s !== "active") return;
+      sub.remove();
+      clearTimeout(timer);
+      done();
+    });
+    const timer = setTimeout(() => {
+      sub.remove();
+      resolve();
+    }, 3000);
+  });
+}
 
 /** Bring the engine and the background service in line with the settings and app state. */
 function sync(): Promise<void> {
@@ -173,10 +287,25 @@ async function doSync() {
   const wake = JarvisWake!;
 
   // The background service can only be started while the app is in the foreground.
-  const wantService = prefs.enabled && prefs.background;
+  const wantService = prefs.enabled && prefs.background && backgroundSafe;
   if (wantService && appActive && !wake.isServiceRunning()) {
     if (await micAllowed(true)) {
-      wake.startService("Jarvis is listening", `Say "Hey Jarvis" anytime, Miss ${PEOPLE.her}.`);
+      // The permission prompt sends Jarvis to the background for a moment: start only once
+      // it's properly back in front, or Android refuses the service.
+      await backInFront();
+      if (appActive && prefs.enabled && prefs.background) {
+        markStarting("service");
+        if (
+          !wake.startService(
+            "Jarvis is listening",
+            `Say "Hey Jarvis" anytime, Miss ${PEOPLE.her}.`,
+          )
+        ) {
+          publish({
+            error: `Background listening didn't start: ${wake.serviceError?.() ?? "Android refused"}`,
+          });
+        }
+      }
     }
   } else if (!wantService && wake.isServiceRunning()) {
     wake.stopService();
@@ -190,6 +319,7 @@ async function doSync() {
         publish({ error: "Jarvis needs the microphone for its wake word." });
         return;
       }
+      markStarting("detector");
       if (!wake.startDetector(THRESHOLD)) {
         publish({ error: "Jarvis needs the microphone for its wake word." });
         return;
@@ -226,7 +356,11 @@ async function onWake() {
           vibrationPattern: [0, 60, 60, 60],
         });
         await Notifications.scheduleNotificationAsync({
-          content: { title: `Yes, Miss ${PEOPLE.her}?`, body: "Tap to talk to Jarvis.", data: { url: "/jarvis", wake: true } },
+          content: {
+            title: `Yes, Miss ${PEOPLE.her}?`,
+            body: "Tap to talk to Jarvis.",
+            data: { url: "/jarvis", wake: true },
+          },
           trigger: { channelId: ALERT_CHANNEL },
         });
       } catch {
@@ -267,7 +401,9 @@ export function initWake() {
     publish({ listening: false, error: `Wake word stopped: ${message}` });
   });
   // She pressed "Stop listening" on the notification.
-  JarvisWake?.addListener("onStoppedByUser", () => setWakePrefs({ background: false }));
+  JarvisWake?.addListener("onStoppedByUser", () =>
+    setWakePrefs({ background: false }),
+  );
   void sync();
 }
 
@@ -283,6 +419,8 @@ export function wakeDiagnostics() {
     module: !!JarvisWake,
     detecting: JarvisWake?.isDetecting() ?? false,
     service: JarvisWake?.isServiceRunning() ?? false,
+    serviceError: JarvisWake?.serviceError?.() ?? null,
+    backgroundSafe,
     appActive,
     held,
   };

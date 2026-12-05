@@ -14,6 +14,8 @@ export interface JarvisWakeNative {
   startService(title: string, text: string): boolean;
   stopService(): void;
   isServiceRunning(): boolean;
+  /** Why the service last failed to start. Only in builds with the safe service start. */
+  serviceError?(): string | null;
   bringToFront(): boolean;
   canDrawOverlays(): boolean;
   openOverlaySettings(): void;

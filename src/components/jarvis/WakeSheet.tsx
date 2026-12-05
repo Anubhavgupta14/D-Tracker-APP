@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { PermissionsAndroid, StyleSheet, Switch, View } from "react-native";
 import {
+  backgroundSafe,
   overlay,
   retryWake,
   setWakePrefs,
@@ -46,9 +47,13 @@ export function WakeSheet({
         />
         <Row
           title="Even when the app is closed"
-          sub="Keeps a small “Jarvis is listening” notification. Uses a little battery. After the phone restarts, open Jarvis once to switch it back on."
-          on={prefs.background}
-          disabled={!prefs.enabled}
+          sub={
+            backgroundSafe
+              ? "Keeps a small “Jarvis is listening” notification. Uses a little battery. After the phone restarts, open Jarvis once to switch it back on."
+              : "Needs the newest version of the app (a fresh install). Comes with the next build."
+          }
+          on={prefs.background && backgroundSafe}
+          disabled={!prefs.enabled || !backgroundSafe}
           onChange={(v) => setWakePrefs({ background: v })}
           color={theme.accent}
         />
@@ -133,7 +138,17 @@ function Diagnostics({ open }: { open: boolean }) {
       {line(d.appActive, "App open", d.appActive ? "yes" : "no")}
       {line(!d.held, "Paused for Jarvis talking", d.held ? "yes" : "no")}
       {line(d.detecting, "Detector listening", d.detecting ? "yes" : "no")}
-      {line(null, "Background service", d.service ? "running" : "off")}
+      {line(
+        d.serviceError ? false : null,
+        "Background service",
+        !d.backgroundSafe
+          ? "needs the newest app version"
+          : d.service
+            ? "running"
+            : d.serviceError
+              ? `refused: ${d.serviceError}`
+              : "off",
+      )}
       {line(
         lastScore !== null,
         "Last heard",
