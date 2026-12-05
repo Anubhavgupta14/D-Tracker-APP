@@ -158,6 +158,9 @@ export interface WakeState {
   /** For the diagnostics in the settings sheet. */
   lastScore: number | null;
   lastHeardAt: number | null;
+  /** "Test my voice": until when it runs, and the scores it heard (newest first). */
+  testUntil: number | null;
+  testScores: number[];
 }
 
 let state: WakeState = {
@@ -166,6 +169,8 @@ let state: WakeState = {
   error: crashMessage,
   lastScore: null,
   lastHeardAt: null,
+  testUntil: null,
+  testScores: [],
 };
 const listeners = new Set<() => void>();
 const publish = (patch: Partial<WakeState>) => {
@@ -332,7 +337,7 @@ async function doSync() {
         return;
       }
       markStarting("detector");
-      if (!wake.startDetector(THRESHOLD)) {
+      if (!wake.startDetector(testing() ? TEST_THRESHOLD : THRESHOLD)) {
         publish({ error: "Jarvis needs the microphone for its wake word." });
         return;
       }
@@ -405,6 +410,11 @@ export function initWake() {
   });
   JarvisWake?.addListener("onWake", ({ score }) => {
     publish({ lastScore: score, lastHeardAt: Date.now() });
+    // Testing: just record what it heard; don't wake Jarvis.
+    if (testing()) {
+      publish({ testScores: [score, ...state.testScores].slice(0, 12) });
+      return;
+    }
     void onWake();
   });
   // The detector stopped on its own (e.g. the microphone was taken away).
@@ -453,4 +463,38 @@ function safeLastCrash() {
   } catch {
     return null;
   }
+}
+
+/* ============================================================
+   "Test my voice": shows the scores real speech gets, to tune the threshold
+   ============================================================ */
+
+/** Report anything above this while testing (the detector only reports above its threshold). */
+const TEST_THRESHOLD = 0.02;
+const TEST_SECONDS = 60;
+let testTimer: ReturnType<typeof setTimeout> | undefined;
+const testing = () => state.testUntil !== null && Date.now() < state.testUntil;
+
+/** Restart the detector so a changed threshold takes effect. */
+async function restartDetector() {
+  if (running && JarvisWake) {
+    running = false;
+    await JarvisWake.stopDetector();
+  }
+  await sync();
+}
+
+/** For a minute, report every score above 0.02 instead of waking Jarvis. */
+export function startWakeTest() {
+  clearTimeout(testTimer);
+  publish({
+    testUntil: Date.now() + TEST_SECONDS * 1000,
+    testScores: [],
+    error: "",
+  });
+  void restartDetector();
+  testTimer = setTimeout(() => {
+    publish({ testUntil: null });
+    void restartDetector();
+  }, TEST_SECONDS * 1000);
 }

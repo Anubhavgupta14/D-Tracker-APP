@@ -5,6 +5,7 @@ import {
   overlay,
   retryWake,
   setWakePrefs,
+  startWakeTest,
   useWake,
   wakeDiagnostics,
 } from "@/lib/jarvis/wake";
@@ -99,13 +100,15 @@ export function WakeSheet({
 
 /** Live status, to see why "Hey Jarvis" isn't waking (refreshes every second while open). */
 function Diagnostics({ open }: { open: boolean }) {
-  const { lastScore, lastHeardAt, error } = useWake();
+  const { lastScore, lastHeardAt, error, testUntil, testScores } = useWake();
   const [d, setD] = useState(wakeDiagnostics);
   const [mic, setMic] = useState<boolean | null>(null);
+  const [now, setNow] = useState(0);
   useEffect(() => {
     if (!open) return;
     const read = () => {
       setD(wakeDiagnostics());
+      setNow(Date.now());
       PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)
         .then(setMic)
         .catch(() => setMic(null));
@@ -170,14 +173,35 @@ function Diagnostics({ open }: { open: boolean }) {
           </T>
         </View>
       )}
-      <Btn
-        small
-        kind="soft"
-        style={{ marginTop: 10, alignSelf: "flex-start" }}
-        onPress={() => void retryWake()}
-      >
-        Try again
-      </Btn>
+      {testUntil !== null ? (
+        <View style={styles.test}>
+          <T size={12} weight={700}>
+            {`🎙️ Testing… say “Hey Jarvis” a few times (${Math.max(0, Math.ceil((testUntil - now) / 1000))} s left)`}
+          </T>
+          <T size={12} style={{ marginTop: 4 }}>
+            {testScores.length
+              ? `Heard: ${testScores.map((x) => x.toFixed(2)).join(", ")}  ·  best ${Math.max(...testScores).toFixed(2)}`
+              : "Nothing above 0.02 yet."}
+          </T>
+          <T size={11} soft style={{ marginTop: 4 }}>
+            It wakes at 0.50. Send Anubhav a screenshot of these numbers.
+          </T>
+        </View>
+      ) : (
+        testScores.length > 0 && (
+          <T size={12} style={{ marginTop: 6 }}>
+            {`Last test: ${testScores.map((x) => x.toFixed(2)).join(", ")}  ·  best ${Math.max(...testScores).toFixed(2)}`}
+          </T>
+        )
+      )}
+      <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+        <Btn small kind="soft" onPress={() => startWakeTest()}>
+          Test my voice
+        </Btn>
+        <Btn small kind="soft" onPress={() => void retryWake()}>
+          Try again
+        </Btn>
+      </View>
     </View>
   );
 }
@@ -223,4 +247,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   tip: { backgroundColor: C.bg, borderRadius: 16, padding: 14 },
   diag: { backgroundColor: C.bg, borderRadius: 16, padding: 14 },
+  test: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 8,
+  },
 });
