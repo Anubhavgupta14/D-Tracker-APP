@@ -1,8 +1,11 @@
 package expo.modules.jarviswake
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import expo.modules.kotlin.exception.Exceptions
@@ -95,6 +98,49 @@ class JarvisWakeModule : Module() {
       } catch (e: Exception) {
         false
       }
+    }
+
+    /**
+     * Why the app last closed abnormally (Android 11+): a Java crash with its message, a
+     * native crash with the library and readable parts of its backtrace, or a freeze.
+     * null if the last exits were normal. For the diagnostics panel.
+     */
+    Function("lastCrash") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@Function null
+      val am = context.getSystemService(ActivityManager::class.java) ?: return@Function null
+      val exit = am.getHistoricalProcessExitReasons(context.packageName, 0, 10).firstOrNull {
+        it.reason == ApplicationExitInfo.REASON_CRASH ||
+          it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
+          it.reason == ApplicationExitInfo.REASON_ANR
+      } ?: return@Function null
+      val kind = when (exit.reason) {
+        ApplicationExitInfo.REASON_CRASH -> "java crash"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
+        else -> "app froze (ANR)"
+      }
+      // Native crashes and ANRs carry a trace (a binary tombstone for native ones):
+      // keep the readable lines that name code, which is what's needed to find the cause.
+      val details = try {
+        exit.traceInputStream?.use { input ->
+          val bytes = input.readBytes()
+          val text = String(bytes, 0, minOf(bytes.size, 400_000), Charsets.ISO_8859_1)
+          Regex("[\\x20-\\x7e]{6,}").findAll(text).map { it.value.trim() }
+            .filter { line ->
+              listOf(".so", "Abort message", "signal", "Exception", "Error", "at ", "jarviswake", "onnx").any { line.contains(it) }
+            }
+            .distinct()
+            .take(25)
+            .joinToString("\n")
+        } ?: ""
+      } catch (e: Throwable) {
+        "trace unreadable: ${e.message}"
+      }
+      mapOf(
+        "kind" to kind,
+        "at" to exit.timestamp.toDouble(),
+        "description" to (exit.description ?: ""),
+        "details" to details,
+      )
     }
 
     Function("canDrawOverlays") {

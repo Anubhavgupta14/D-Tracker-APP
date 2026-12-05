@@ -432,6 +432,7 @@ export function wakeDiagnostics() {
     detecting: JarvisWake?.isDetecting() ?? false,
     service: JarvisWake?.isServiceRunning() ?? false,
     serviceError: JarvisWake?.serviceError?.() ?? null,
+    lastCrash: safeLastCrash(),
     backgroundSafe,
     appActive,
     held,
@@ -444,3 +445,12 @@ export const retryWake = () => {
   publish({ error: "" });
   return sync();
 };
+
+/** The app's last abnormal exit, as Android recorded it (newer builds only). */
+function safeLastCrash() {
+  try {
+    return JarvisWake?.lastCrash?.() ?? null;
+  } catch {
+    return null;
+  }
+}

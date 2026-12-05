@@ -16,6 +16,8 @@ export interface JarvisWakeNative {
   isServiceRunning(): boolean;
   /** Why the service last failed to start. Only in builds with the safe service start. */
   serviceError?(): string | null;
+  /** Why the app last closed abnormally (Android 11+). Only in builds that have it. */
+  lastCrash?(): { kind: string; at: number; description: string; details: string } | null;
   bringToFront(): boolean;
   canDrawOverlays(): boolean;
   openOverlaySettings(): void;

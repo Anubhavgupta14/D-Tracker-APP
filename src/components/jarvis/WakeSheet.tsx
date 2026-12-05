@@ -157,6 +157,19 @@ function Diagnostics({ open }: { open: boolean }) {
           : "nothing yet",
       )}
       {!!error && line(false, "Error", error)}
+      {d.lastCrash && (
+        <View style={{ marginTop: 6 }}>
+          <T size={12} weight={700}>
+            {`Last crash (${d.lastCrash.kind}, ${new Date(d.lastCrash.at).toLocaleString("en-IN")})`}
+          </T>
+          <T size={11} soft selectable style={{ marginTop: 2, lineHeight: 16 }}>
+            {[d.lastCrash.description, d.lastCrash.details]
+              .filter(Boolean)
+              .join("\n")
+              .slice(0, 1200) || "no details"}
+          </T>
+        </View>
+      )}
       <Btn
         small
         kind="soft"
