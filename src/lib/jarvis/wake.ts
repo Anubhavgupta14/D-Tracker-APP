@@ -186,6 +186,8 @@ export function useWake(): WakeState {
 }
 
 export function setWakePrefs(patch: Partial<WakePrefs>) {
+  // Switching something on is her asking: the microphone prompt may show once.
+  if (patch.enabled || patch.background) mayAsk = true;
   prefs = { ...prefs, ...patch };
   if (!prefs.enabled) prefs.background = false;
   publish({ prefs, error: "" });
@@ -245,10 +247,19 @@ let appActive = inUse(AppState.currentState);
 let lastWake = 0;
 let queue: Promise<void> = Promise.resolve();
 
-async function micAllowed(ask: boolean): Promise<boolean> {
+/**
+ * Only ask for the microphone right after she switches the wake word on or presses "Try
+ * again", never on our own. Android's permission screen sends the app to the background
+ * and back, which triggers another check; asking then would loop endlessly (the screen
+ * flashes, the status bar blinks and everything lags).
+ */
+let mayAsk = false;
+
+async function micAllowed(): Promise<boolean> {
   const perm = PermissionsAndroid.PERMISSIONS.RECORD_AUDIO;
   if (await PermissionsAndroid.check(perm)) return true;
-  if (!ask) return false;
+  if (!mayAsk || !appActive) return false;
+  mayAsk = false; // once per request from her
   return (
     (await PermissionsAndroid.request(perm)) ===
     PermissionsAndroid.RESULTS.GRANTED
@@ -289,7 +300,7 @@ async function doSync() {
   // The background service can only be started while the app is in the foreground.
   const wantService = prefs.enabled && prefs.background && backgroundSafe;
   if (wantService && appActive && !wake.isServiceRunning()) {
-    if (await micAllowed(true)) {
+    if (await micAllowed()) {
       // The permission prompt sends Jarvis to the background for a moment: start only once
       // it's properly back in front, or Android refuses the service.
       await backInFront();
@@ -315,8 +326,10 @@ async function doSync() {
   const want = prefs.enabled && !held && canHear;
   try {
     if (want && !running) {
-      if (!(await micAllowed(appActive))) {
-        publish({ error: "Jarvis needs the microphone for its wake word." });
+      if (!(await micAllowed())) {
+        const msg =
+          "Jarvis needs the microphone for its wake word. Allow it, then press Try again.";
+        if (state.error !== msg) publish({ error: msg });
         return;
       }
       markStarting("detector");
@@ -428,6 +441,7 @@ export function wakeDiagnostics() {
 
 /** "Try again" from the sheet: re-run the start logic (e.g. after granting the microphone). */
 export const retryWake = () => {
+  mayAsk = true;
   publish({ error: "" });
   return sync();
 };
