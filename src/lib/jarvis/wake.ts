@@ -103,7 +103,8 @@ function markStarting(step: Step) {
     const f = guardFile();
     if (!f) return;
     if (!f.exists) f.create({ intermediates: true });
-    f.write(JSON.stringify({ step, at: Date.now() })).catch(() => {});
+    // Synchronous: it must be on disk before a native crash, or the guard can't see it.
+    f.writeSync(JSON.stringify({ step, at: Date.now() }));
   } catch {
     /* best effort */
   }
@@ -137,9 +138,7 @@ if (crashed) {
       ? { ...prefs, background: false }
       : { enabled: false, background: false };
   try {
-    prefsFile()
-      ?.write(JSON.stringify(prefs))
-      .catch(() => {});
+    prefsFile()?.writeSync(JSON.stringify(prefs));
   } catch {
     /* kept for this session */
   }
@@ -195,7 +194,7 @@ export function setWakePrefs(patch: Partial<WakePrefs>) {
     const f = prefsFile();
     if (f) {
       if (!f.exists) f.create({ intermediates: true });
-      f.write(JSON.stringify(prefs)).catch(() => {});
+      f.writeSync(JSON.stringify(prefs));
     }
   } catch {
     /* kept for this session */
