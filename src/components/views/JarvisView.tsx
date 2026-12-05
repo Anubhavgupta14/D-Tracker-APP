@@ -18,6 +18,7 @@ import { telLink } from "@/lib/cheer";
 import type { DayKey } from "@/lib/dates";
 import { buzz, reducedMotion } from "@/lib/fx";
 import { buildContext, clearChat, sendMessage, useChat, type Msg } from "@/lib/jarvis/agent";
+import { consumeWakeTurn, holdWake, onWakeTurn, useWake, wakeAvailable } from "@/lib/jarvis/wake";
 import {
   canListen,
   isSpeaking,
@@ -31,6 +32,7 @@ import {
 import { FONT } from "@/lib/theme";
 import { DatePlanCard } from "../jarvis/DatePlanCard";
 import { SongsCard } from "../jarvis/SongsCard";
+import { WakeSheet } from "../jarvis/WakeSheet";
 import { Orb, type OrbState } from "../jarvis/Orb";
 import { Screen } from "../Screen";
 import { Press, Reveal, T, type ToolId } from "../ui";
@@ -106,6 +108,9 @@ export function JarvisView({
   const mounted = useRef(true);
   const listeningRef = useRef(false);
   const listenGen = useRef(0);
+  const talkRef = useRef<() => Promise<void>>(async () => {});
+  const [wakeOpen, setWakeOpen] = useState(false);
+  const wake = useWake();
 
   useEffect(() => {
     prefsRef.current = prefs;
@@ -129,6 +134,26 @@ export function JarvisView({
   }, [count, chat.status]);
 
   const orbState: OrbState = listening ? "listening" : chat.busy ? "thinking" : speaking ? "speaking" : "idle";
+
+  // "Jarvis" wake word: pause it while he's listening, thinking or speaking; resume once idle.
+  useEffect(() => {
+    if (orbState !== "idle") {
+      void holdWake(true);
+      return;
+    }
+    const t = setTimeout(() => void holdWake(false), 800);
+    return () => clearTimeout(t);
+  }, [orbState]);
+  useEffect(() => () => void holdWake(false), []);
+
+  // Woken by "Jarvis" (or "Tap to talk"): start listening, as if she'd tapped the orb.
+  useEffect(() => {
+    const go = () => {
+      if (consumeWakeTurn() && !listeningRef.current) void talkRef.current();
+    };
+    go();
+    return onWakeTurn(go);
+  }, []);
 
   const submit = (text: string) => {
     const t = text.trim();
@@ -174,6 +199,9 @@ export function JarvisView({
     setListening(true);
     setInterim("");
     try {
+      // One microphone: the wake word lets go of it first.
+      await holdWake(true);
+      if (gen !== listenGen.current) return;
       const heard = await listen(setInterim);
       if (gen === listenGen.current && heard) submit(heard);
     } catch (e) {
@@ -186,6 +214,11 @@ export function JarvisView({
       }
     }
   }
+
+  // Keep the latest talk() for the wake-word listener (assigned after render, not during).
+  useEffect(() => {
+    talkRef.current = talk;
+  });
 
   const statusLine = listening
     ? interim || "Listening…"
@@ -240,6 +273,11 @@ export function JarvisView({
               >
                 ∞
               </Toggle>
+              {wakeAvailable && (
+                <Toggle on={wake.prefs.enabled} label="Wake word: say Jarvis" onPress={() => setWakeOpen(true)}>
+                  👂
+                </Toggle>
+              )}
               {chat.msgs.length > 0 && (
                 <Toggle on={false} label="Clear conversation" onPress={() => !chat.busy && clearChat()}>
                   ⟲
@@ -350,6 +388,7 @@ export function JarvisView({
           )}
         </View>
       </KeyboardAvoidingView>
+      {wakeAvailable && <WakeSheet open={wakeOpen} onClose={() => setWakeOpen(false)} />}
     </Screen>
   );
 }

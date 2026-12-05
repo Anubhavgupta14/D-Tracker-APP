@@ -14,6 +14,7 @@ import { countdown, upcoming, useHolidays } from "@/lib/upcoming";
 import { CycleRing } from "../CycleRing";
 import { ChevronLeft, ChevronRight, RefreshIcon, SparkleIcon } from "../icons";
 import { Screen } from "../Screen";
+import { BusyCard } from "../BusyCard";
 import { MovementCard } from "../MovementCard";
 import { SongOfDayCard } from "../SongOfDayCard";
 import { SurpriseGift } from "../SurpriseGift";
@@ -390,6 +391,9 @@ export function TodayView({
           )}
         </Card>
       </Reveal>
+
+      {/* Her busy status, which he sees on his page */}
+      <BusyCard him={settings.partnerName} />
 
       {/* Comfort Corner (its own screen, opened from here) */}
       <Reveal delay={nextDelay()}>

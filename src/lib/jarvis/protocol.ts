@@ -63,7 +63,8 @@ export type ToolName =
   | "open_comfort_tool"
   | "log_cycle"
   | "start_help_mode"
-  | "spotify_music";
+  | "spotify_music"
+  | "set_busy";
 
 /**
  * Where each tool runs:
@@ -82,6 +83,7 @@ export const TOOL_KIND: Record<ToolName, "server" | "action" | "ask"> = {
   log_cycle: "action",
   start_help_mode: "action",
   spotify_music: "server",
+  set_busy: "server",
 };
 
 export interface DatePlanStop {

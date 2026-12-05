@@ -7,7 +7,7 @@ import {
 } from "@expo-google-fonts/dm-sans";
 import { Fredoka_500Medium, Fredoka_600SemiBold, Fredoka_700Bold } from "@expo-google-fonts/fredoka";
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { router, Stack, useRootNavigationState } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -21,6 +21,7 @@ import { loadToken, saveToken } from "@/lib/api";
 import { getCycleInfo } from "@/lib/cycle";
 import { buzz, burst } from "@/lib/fx";
 import { startHelp, useHelp } from "@/lib/help";
+import { hasWakeTurn, initWake, onWakeTurn } from "@/lib/jarvis/wake";
 import { useNotificationTaps } from "@/lib/notificationTaps";
 import { hydrateChat } from "@/lib/jarvis/agent";
 import "@/lib/liveShare"; // defines the background location task
@@ -142,6 +143,7 @@ export default function RootLayout() {
               </Stack>
               <SyncPill />
               <NotificationTaps />
+              <WakeWord />
             </>
           ) : (
             <SafeAreaView style={styles.center}>
@@ -236,6 +238,21 @@ function Lock({ onUnlocked }: { onUnlocked: () => void }) {
       </Animated.View>
     </Reveal>
   );
+}
+
+/** "Jarvis" wake word: starts the engine, and opens the Jarvis tab when she calls it. */
+function WakeWord() {
+  const navReady = !!useRootNavigationState()?.key;
+  useEffect(() => {
+    initWake();
+  }, []);
+  useEffect(() => {
+    if (!navReady) return;
+    // A request may have come in before navigation was ready (a notification tap at launch).
+    if (hasWakeTurn()) router.navigate("/jarvis");
+    return onWakeTurn(() => router.navigate("/jarvis"));
+  }, [navReady]);
+  return null;
 }
 
 /** Tapping a notification Anubhav sent opens the screen he picked. */

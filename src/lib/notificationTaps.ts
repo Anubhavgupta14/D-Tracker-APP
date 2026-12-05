@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 import { router, useRootNavigationState, type Href } from "expo-router";
 import { useEffect } from "react";
+import { requestWakeTurn } from "./jarvis/wake";
 
 /**
  * Opening the right screen when she taps a notification Anubhav sent from the admin
@@ -21,9 +22,12 @@ export function useNotificationTaps() {
   const navReady = !!useRootNavigationState()?.key;
   useEffect(() => {
     if (!navReady || !response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const url = response.notification.request.content.data?.url;
+    const data = response.notification.request.content.data;
+    const url = data?.url;
     if (typeof url !== "string" || !ALLOWED.has(url)) return;
     void Notifications.clearLastNotificationResponseAsync().catch(() => {});
-    router.push(url as Href);
+    // "Yes, Miss Dhruvi? Tap to talk": open Jarvis already listening.
+    if (data?.wake === true) requestWakeTurn();
+    else router.push(url as Href);
   }, [response, navReady]);
 }
